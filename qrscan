@@ -1,0 +1,65 @@
+#!/usr/bin/env python3
+
+import argparse
+import base64
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import xml.etree.ElementTree as ET
+
+
+def scan(images):
+    result = subprocess.run(
+        ["zbarimg", "-q", "--xml", "-Sdisable", "-Sqrcode.enable",
+         "-Sqrcode.binary", *images],
+        stdout=subprocess.PIPE,
+    )
+    # Exit 4 means at least one image was blank. Others may have codes.
+    if result.returncode != 4:
+        result.check_returncode()
+
+    values = {}
+    for data in ET.fromstring(result.stdout).iterfind(".//{*}symbol/{*}data"):
+        value = (data.text or "").encode()
+        if data.get("format") == "base64":
+            value = base64.b64decode(value)
+        values[value] = None
+    return list(values)
+
+
+def scan_displays(directory):
+    count = int(subprocess.check_output([
+        "osascript", "-l", "JavaScript", "-e",
+        'ObjC.import("AppKit"); $.NSScreen.screens.count',
+    ]))
+    images = [directory / f"display-{i}.png" for i in range(count)]
+    if not images or subprocess.call(["screencapture", "-x", *images]):
+        return []
+    if not all(image.is_file() for image in images):
+        return []
+    return scan(images)
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Scan visible QR codes and copy a unique result.")
+    parser.add_argument("-i", action="store_true", help="select a region immediately")
+    args = parser.parse_args()
+
+    with TemporaryDirectory() as tmp:
+        directory = Path(tmp)
+        values = [] if args.i else scan_displays(directory)
+        if len(values) != 1:
+            selection = directory / "selection.png"
+            if subprocess.call(["screencapture", "-i", selection]) or not selection.is_file():
+                return
+            values = scan([selection])
+
+    for value in values:
+        sys.stdout.buffer.write(value + b"\n")
+    if len(values) == 1:
+        subprocess.run(["pbcopy"], input=values[0], check=True)
+
+
+if __name__ == "__main__":
+    main()
