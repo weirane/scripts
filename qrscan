@@ -12,7 +12,7 @@ import xml.etree.ElementTree as ET
 def scan(images):
     result = subprocess.run(
         ["zbarimg", "-q", "--xml", "-Sdisable", "-Sqrcode.enable",
-         "-Sqrcode.binary", *images],
+         "-Sqrcode.binary", "-Stest-inverted", *images],
         stdout=subprocess.PIPE,
     )
     # Exit 4 means at least one image was blank. Others may have codes.
