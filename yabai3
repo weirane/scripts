@@ -14,10 +14,16 @@ BAR_HEIGHT = 36
 
 # --- utils ---
 def json_run(args):
-    '''Run command and return json output'''
+    '''Run command and return JSON output without Wispr Flow windows'''
     shell = isinstance(args, str)
     r = run(args, stdout=PIPE, stderr=DEVNULL, shell=shell).stdout
-    return json.loads(r) if r else {}
+    result = json.loads(r) if r else {}
+    if isinstance(result, list):
+        return [item for item in result
+                if not isinstance(item, dict) or item.get('app') != 'Wispr Flow']
+    if isinstance(result, dict) and result.get('app') == 'Wispr Flow':
+        return {}
+    return result
 
 
 def current_window():
@@ -149,11 +155,27 @@ def focus_toggle():
     run(f'yabai -m window --focus {target}'.split())
 
 
-def focus_first():
-    '''Focus on the first window in the current space'''
-    windows = json_run('yabai -m query --windows --space')
+def focus_first(space_index: int | None = None):
+    '''Focus on the first window in the selected or current space'''
+    args = ['yabai', '-m', 'query', '--windows', '--space']
+    if space_index is not None:
+        args.append(str(space_index))
+    windows = json_run(args)
     if windows and windows[0]['is-visible']:
-        run(f'yabai -m window --focus {windows[0]["id"]}'.split())
+        run(['yabai', '-m', 'window', '--focus', str(windows[0]['id'])])
+
+
+def visible_space_index(display: str) -> int | None:
+    '''Get the visible space index for a display selector'''
+    spaces = json_run(['yabai', '-m', 'query', '--spaces', '--display', display]) or []
+    return next((space['index'] for space in spaces if space['is-visible']), None)
+
+
+def focus_first_on_display(direction):
+    '''Focus the first window on the visible space of the neighboring display'''
+    space_index = visible_space_index(direction)
+    if space_index is not None:
+        focus_first(space_index)
 
 
 def focus_stack(direction):
@@ -179,9 +201,8 @@ def focus_tiling(direction):
             focus_stack('stack.next' if direction == 'north' else 'stack.prev')
             return
 
-    # Default behavior for all other cases
-    run(f'''yabai -m window --focus {direction} ||
-            yabai -m display --focus {direction}''', shell=True)
+    if run(['yabai', '-m', 'window', '--focus', direction]).returncode != 0:
+        focus_first_on_display(direction)
 
 
 def focus_floating(direction, curr):
@@ -219,16 +240,12 @@ def focus_floating(direction, curr):
     if target is not None:
         run(f'yabai -m window --focus {target["id"]}'.split())
     else:
-        run(f'yabai -m display --focus {direction}'.split())
+        focus_first_on_display(direction)
 
 
 def get_drawn_spaces(display_index):
     """Get all spaces with drawing=on on the given display and the active space"""
-    # Get all spaces on the display
-    active_space = next(
-        (s["index"] for s in json_run(f"yabai -m query --spaces --display {display_index}") if s["is-visible"]),
-        None,
-    )
+    active_space = visible_space_index(str(display_index))
     if active_space is None:
         err(f"no active space found on display {display_index}")
 
