@@ -17,12 +17,14 @@ def json_run(args):
     '''Run command and return JSON output without Wispr Flow windows'''
     shell = isinstance(args, str)
     r = run(args, stdout=PIPE, stderr=DEVNULL, shell=shell).stdout
-    result = json.loads(r) if r else {}
-    if isinstance(result, list):
-        return [item for item in result
-                if not isinstance(item, dict) or item.get('app') != 'Wispr Flow']
-    if isinstance(result, dict) and result.get('app') == 'Wispr Flow':
-        return {}
+    decoded = json.loads(r) if r else {}
+    if isinstance(decoded, list):
+        result = [item for item in decoded
+                  if not isinstance(item, dict) or item.get('app') != 'Wispr Flow']
+    elif isinstance(decoded, dict) and decoded.get('app') == 'Wispr Flow':
+        result = {}
+    else:
+        result = decoded
     return result
 
 
@@ -157,12 +159,10 @@ def focus_toggle():
 
 def focus_first(space_index: int | None = None):
     '''Focus on the first window in the selected or current space'''
-    args = ['yabai', '-m', 'query', '--windows', '--space']
-    if space_index is not None:
-        args.append(str(space_index))
-    windows = json_run(args)
+    space_arg = f' {space_index}' if space_index is not None else ''
+    windows = json_run(f'yabai -m query --windows --space{space_arg}')
     if windows and windows[0]['is-visible']:
-        run(['yabai', '-m', 'window', '--focus', str(windows[0]['id'])])
+        run(f'yabai -m window --focus {windows[0]["id"]}'.split())
 
 
 def visible_space_index(display: str) -> int | None:
