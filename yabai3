@@ -19,13 +19,12 @@ def json_run(args):
     r = run(args, stdout=PIPE, stderr=DEVNULL, shell=shell).stdout
     decoded = json.loads(r) if r else {}
     if isinstance(decoded, list):
-        result = [item for item in decoded
-                  if not isinstance(item, dict) or item.get('app') != 'Wispr Flow']
+        return [item for item in decoded
+                if not isinstance(item, dict) or item.get('app') != 'Wispr Flow']
     elif isinstance(decoded, dict) and decoded.get('app') == 'Wispr Flow':
-        result = {}
+        return {}
     else:
-        result = decoded
-    return result
+        return decoded
 
 
 def current_window():
