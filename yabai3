@@ -13,15 +13,20 @@ BAR_HEIGHT = 36
 
 
 # --- utils ---
+def is_ignored_window(value):
+    return (isinstance(value, dict)
+            and value.get('app') == 'Wispr Flow'
+            and value.get('level') == 1000
+            and value.get('is-sticky') is True)
+
+
 def json_run(args):
-    '''Run command and return JSON output without Wispr Flow windows'''
     shell = isinstance(args, str)
     r = run(args, stdout=PIPE, stderr=DEVNULL, shell=shell).stdout
     decoded = json.loads(r) if r else {}
     if isinstance(decoded, list):
-        return [item for item in decoded
-                if not isinstance(item, dict) or item.get('app') != 'Wispr Flow']
-    elif isinstance(decoded, dict) and decoded.get('app') == 'Wispr Flow':
+        return [item for item in decoded if not is_ignored_window(item)]
+    elif is_ignored_window(decoded):
         return {}
     else:
         return decoded
